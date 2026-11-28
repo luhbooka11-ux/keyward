@@ -1,0 +1,33 @@
+{
+  "name": "keyforge-auth-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Multi-project licensing and authentication platform",
+  "type": "module",
+  "engines": {
+    "node": ">=24.7"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "owner:recover": "node scripts/recover-owner.js",
+    "jwt:rotate": "node scripts/jwt-rotate.js",
+    "backup": "node scripts/backup.js",
+    "backup:restore": "node scripts/restore-backup.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "demo": "node scripts/demo-server.js",
+    "demo:code": "node scripts/demo-code.js",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "nodemailer": "^10.6.1",
+    "qrcode": "^1.5.4",
+    "redis": "^6.4.0",
+    "zod": "^4.6.7"
+  }
+}
