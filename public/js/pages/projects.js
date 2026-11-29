@@ -4,6 +4,7 @@ import { get, post, patch, put, del } from '../lib/api.js';
 import { pageHead, table, chip, mono, modal, formModal, confirmDialog, attempt, toast, tabs, kv, emptyState, lazy, buildForm, when, copyButton } from '../lib/ui.js';
 
 const lines = (v) => String(v || '').split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
+const codeBlock = (text) => h('pre.code', { style: { position: 'relative' } }, h('span', { style: { position: 'absolute', top: '8px', right: '8px' } }, copyButton(text, 'Copied')), text);
 
 async function createProject() {
   const r = await formModal({
@@ -15,7 +16,7 @@ async function createProject() {
     ],
     onSubmit: (v) => post('/api/projects', { name: v.name, applicationName: v.applicationName || undefined, description: v.description || '' }),
   });
-  if (r?.project) { toast('Project created'); location.hash = `#/projects/${r.project.id}`; }
+  if (r?.project) { toast('Project created'); location.hash = `#/projects/${r.project.id}?tab=integrate`; }
 }
 
 async function listView(root, route) {
@@ -77,6 +78,79 @@ async function detailView(root, id, route) {
       h('div.card.span-2', h('div.card-head', h('h3', 'Signing key history')), lazy(() => get(`/api/projects/${id}/credentials`), (d) => table([
         { label: 'Key ID', render: (c) => h('span.mono', c.keyId) }, { label: 'Public key', render: (c) => mono(c.publicKey) }, { label: 'Status', render: (c) => chip(c.status) }, { label: 'Created', render: (c) => when(c.createdAt) }, { label: 'Revoked', render: (c) => (c.revokedAt ? when(c.revokedAt) : '—') },
       ], d.credentials)))),
+
+    integrate: () => {
+      const base = location.origin;
+      const appId = p.application.appId;
+      const pub = p.credential ? p.credential.publicKey : 'PASTE_PUBLIC_KEY';
+      const cppConfig = `// keyward.cpp — CONFIG block (every value here is PUBLIC)
+#define KEYWARD_BASE_URL   "${base}"
+#define KEYWARD_APP_ID     "${appId}"
+#define KEYWARD_PUBLIC_KEY "${pub}"
+#define KEYWARD_VERSION    "1.0.0"`;
+      const cpp = `#include "keyward.hpp"
+#include <cstdio>
+
+int main() {
+    keyward::Result lic = keyward::authenticate("XXXXX-XXXXX-XXXXX-XXXXX");
+
+    if (!lic.valid) {            // wrong key, expired, banned, OR a different device
+        std::printf("License invalid: %s\\n", lic.message.c_str());
+        return 1;
+    }
+
+    std::printf("License valid — expires %s\\n", lic.expiry_string().c_str());
+    // ... your application runs here ...
+    return 0;
+}`;
+      const node = `import { KeywardClient } from './keyward.js';   // sdk/node/keyward.js
+
+const auth = new KeywardClient({
+  baseUrl: '${base}',
+  appId: '${appId}',
+  publicKey: '${pub}',
+  version: '1.0.0',
+});
+
+await auth.init();                               // handshake
+const { license } = await auth.license(userKey, deviceId);
+console.log('Licensed until', license.lifetime ? 'forever' : new Date(license.expires_at * 1000));`;
+      const python = `from keyward import Keyward   # sdk/python/keyward.py
+
+auth = Keyward(base_url="${base}", app_id="${appId}",
+               public_key="${pub}", version="1.0.0")
+
+auth.init()
+info = auth.license(user_key, hwid=device_id)
+print("plan:", info["license"]["plan"])`;
+
+      return h('div.col', { style: { gap: '16px' } },
+        h('div.card',
+          h('div.card-head', h('h3', 'Connect your source to this project')),
+          h('p.muted.small', { style: { marginBottom: '12px' } }, 'Your application identifies itself with these two public values. Paste them into your source — no secret is embedded, and every server response is signature-verified against the public key so a fake server cannot forge a “valid” result.'),
+          kv([
+            ['Application ID', mono(appId)],
+            ['Public key (Ed25519)', p.credential ? mono(pub) : '—'],
+            ['Client API base', mono(`${base}/api/v1/client`)],
+          ]),
+          h('p.muted.small', { style: { marginTop: '12px' } }, p.settings.hwidLock
+            ? 'HWID lock is ON — each key binds to its first device(s); another machine gets HWID_MISMATCH, which your app receives as invalid.'
+            : 'HWID lock is OFF — devices are recorded but not enforced. Turn it on in Settings to lock each key to its device.')),
+
+        h('div.card',
+          h('div.card-head', h('h3', 'Windows (C++ / x64)'), h('div.right.small.muted', 'sdk/cpp')),
+          h('p.muted.small', { style: { marginBottom: '10px' } }, 'Add ', mono('keyward.hpp'), ' + ', mono('keyward.cpp'), ' to your project and link ', mono('winhttp.lib'), ' + ', mono('bcrypt.lib'), ' (both ship with Windows). The whole check is one call:'),
+          codeBlock(cpp),
+          h('p.muted.small', { style: { margin: '12px 0 6px' } }, 'Then paste this project’s values into the ', mono('CONFIG'), ' block at the top of ', mono('keyward.cpp'), ':'),
+          codeBlock(cppConfig),
+          h('p.muted.small', { style: { marginTop: '10px' } }, 'Ed25519 verification, the device HWID and memory hygiene are handled inside the SDK. A key activated on another machine comes back ', h('b', 'invalid'), ', never valid.')),
+
+        h('div.card',
+          h('div.card-head', h('h3', 'Other languages')),
+          h('h4', { style: { marginBottom: '6px' } }, 'Node.js'), codeBlock(node),
+          h('h4', { style: { margin: '14px 0 6px' } }, 'Python'), codeBlock(python),
+          h('p.muted.small', { style: { marginTop: '12px' } }, 'Full request/response protocol, every error code, and the server-to-server key API are in ', h('a', { href: '#/docs' }, 'Developer Docs'), '.')));
+    },
 
     settings: () => {
       const s = p.settings;
@@ -184,7 +258,7 @@ async function detailView(root, id, route) {
   };
 
   const draw = () => mount(pane, 
-    tabs([{ id: 'overview', label: 'Overview' }, { id: 'settings', label: 'Settings' }, { id: 'versions', label: 'Version policy' }, { id: 'packages', label: 'Packages & pricing' }, { id: 'resellers', label: 'Reseller access' }, { id: 'api', label: 'API keys' }, { id: 'activity', label: 'Activity' }, { id: 'danger', label: 'Danger zone' }], tab, (t) => { tab = t; draw(); }),
+    tabs([{ id: 'overview', label: 'Overview' }, { id: 'integrate', label: 'Integrate' }, { id: 'settings', label: 'Settings' }, { id: 'versions', label: 'Version policy' }, { id: 'packages', label: 'Packages & pricing' }, { id: 'resellers', label: 'Reseller access' }, { id: 'api', label: 'API keys' }, { id: 'activity', label: 'Activity' }, { id: 'danger', label: 'Danger zone' }], tab, (t) => { tab = t; draw(); }),
     panes[tab]());
   drawHead();
   draw();

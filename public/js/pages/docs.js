@@ -59,6 +59,30 @@ try:
 except KeywardError as e:
     print(e.code, e)`;
 
+  const cppConfig = `// CONFIG block at the top of keyward.cpp — all PUBLIC values
+#define KEYWARD_BASE_URL   "${base}"
+#define KEYWARD_APP_ID     "${appId}"
+#define KEYWARD_PUBLIC_KEY "${pub}"
+#define KEYWARD_VERSION    "1.0.0"`;
+
+  const cpp = `// Windows x64 — drop in sdk/cpp/keyward.hpp + keyward.cpp
+// Link: winhttp.lib bcrypt.lib    Build: cl /std:c++17 /EHsc your.cpp keyward.cpp
+#include "keyward.hpp"
+#include <cstdio>
+
+int main() {
+    keyward::Result lic = keyward::authenticate("XXXXX-XXXXX-XXXXX-XXXXX");
+
+    if (!lic.valid) {            // wrong key, expired, banned, OR a different device
+        std::printf("License invalid: %s\\n", lic.message.c_str());
+        return 1;
+    }
+
+    std::printf("License valid — expires %s\\n", lic.expiry_string().c_str());
+    // ... your application runs here ...
+    return 0;
+}`;
+
   const curl = `curl -X POST ${base}/api/v1/client/init \\
   -H "Content-Type: application/json" \\
   -d '{"app_id":"${appId}","version":"1.0.0","timestamp":'$(date +%s)',"nonce":"'$(openssl rand -hex 16)'"}' -i`;
@@ -154,11 +178,17 @@ curl -X POST ${base}/api/v1/server/keys/action \\
       table([{ label: 'Code', render: (r) => h('span.mono', r[0]) }, { label: 'HTTP', render: (r) => r[1].http }, { label: 'Meaning', render: (r) => r[1].description }], Object.entries(meta.errorCodes)),
     ]],
     ['sdk', 'SDK examples', [
+      h('h4', 'Windows (C++ / x64)'),
+      p('Drop ', c('sdk/cpp/keyward.hpp'), ' and ', c('sdk/cpp/keyward.cpp'), ' into your project and link ', c('winhttp.lib'), ' + ', c('bcrypt.lib'), ' (both ship with Windows — no other dependency). The whole check is one call:'),
+      code(cpp),
+      p('Paste these ', h('b', 'public'), ' values into the ', c('CONFIG'), ' block at the top of ', c('keyward.cpp'), ':'),
+      code(cppConfig),
+      p('The server response is verified with an embedded Ed25519 check, the device fingerprint (HWID) is computed automatically, and ', h('b', 'a key activated on another machine comes back as invalid'), ' with a short message — never as valid. The two files are heavily hardened (compile-time string obfuscation, anti-debug, secret wiping), but as with every client the real guarantee is the signature check, not the obfuscation.'),
       h('h4', 'Node.js'), code(node),
       h('h4', 'Python'), code(python),
       h('h4', 'C# (reference)'), code(csharp),
       h('h4', 'Raw HTTP'), code(curl),
-      p('The Node and Python SDKs live in the ', c('sdk/'), ' folder of this installation.'),
+      p('The Node, Python and C++ SDKs live in the ', c('sdk/'), ' folder of this installation.'),
     ]],
     ['reference', 'API reference', [
       table([{ label: 'Endpoint', render: (r) => h('span.mono', r[0]) }, { label: 'Session stage', key: 1 }, { label: 'Purpose', key: 2 }], [

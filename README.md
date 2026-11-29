@@ -43,6 +43,7 @@ npm run audit:deps # dependency vulnerability check
 | `server/services/` | Keys, payments, events/audit, webhooks, security monitoring, backups |
 | `public/` | Dashboard single-page app |
 | `sdk/node`, `sdk/python` | Client SDKs (both verified against the running server) |
+| `sdk/cpp` | Windows x64 (C++) client SDK — two drop-in files, embedded Ed25519 verification, automatic HWID, hardening |
 | `scripts/` | Setup, emergency owner recovery, backup / restore, demo data |
 | `tests/` | Automated tests |
 
@@ -154,4 +155,4 @@ Client-side integrity signals can be spoofed by a modified client, so they are r
 - Redis rate limiting was tested against an in-process stand-in that runs the script's semantics, not a real Redis server (none was available here). Point `REDIS_URL` at a real instance and check Security → Platform security shows "Redis (shared)".
 - The NOWPayments integration follows their documented API and IPN signature scheme but has only been exercised against the built-in mock provider — run a small real deposit before relying on it.
 - The Discord bot was tested against a simulated Discord (protocol-level fakes), not the live service — connect a real bot and run `/help` to confirm.
-- The C# snippet in Developer Docs is a reference implementation and was not compiled here. The Node and Python SDKs were run against the server.
+- The C# snippet in Developer Docs is a reference implementation and was not compiled here. The Node and Python SDKs were run against the server. The C++ SDK (`sdk/cpp`) compiles clean under MSVC 2022 and its Ed25519/JSON core is self-tested against the server's signing scheme, but it has not yet been run end-to-end against a live server.
